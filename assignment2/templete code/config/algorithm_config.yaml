@@ -1,0 +1,22 @@
+input_path: box_sequence
+output_dir: algorithm_results
+
+pallet:
+  length: 1.2
+  width: 1.0
+  height: 1.25
+
+json:
+  indent: 2
+  ensure_ascii: false
+
+algorithm:
+  allow_rotation: true            # 박스 Z축 기준 90도 회전 허용 여부
+############# 아래는 사용자가 입력하는 설정값입니다. #############
+buffer:
+  size: 10                       # 버퍼 슬롯: 레이아웃 도입으로 K=10이 최적 (util 유지 + 보너스 +2)
+                                 #   적재율이 충분히 높아 +20 보너스가 유리.
+
+
+
+
