@@ -129,6 +129,7 @@ class Palletizer:
     SUPPORT_MIN = 0.60     # 최소 지지율(밑면 접촉 면적 비율)
     CONTACT_TOL = 0.010    # 상단면과 이 거리(m) 이내면 '접촉'으로 간주
     ALIGN_TOL = 0.015      # 이웃 윗면과 이 차이 이내면 '평탄 정렬'로 간주
+    TIME_GUARD_S = 45.0    # 누적 처리 시간이 이 값을 넘으면 버퍼 첫 박스만 탐색
 
     # ------------------------------------------------------------------
     # 동적 컬럼 레시피 (이산 타입 데이터용)
@@ -335,7 +336,7 @@ class Palletizer:
 
         # 시간 가드: 45초 초과 시 버퍼 첫 박스만 탐색(비용 1/K)해 제한 준수
         # (채점 서버가 로컬보다 느릴 수 있어 여유 있게 설정)
-        if time.time() - self._t0 > 45.0:
+        if time.time() - self._t0 > self.TIME_GUARD_S:
             return self._plan_generic(current_buffer[:1], forbid=[])
         return self._plan_generic(current_buffer, forbid=[])
 
@@ -493,7 +494,11 @@ class Palletizer:
                 continue
             seen.add(key)
 
-            found = self._search_one(box, rects, xs, ys, forbid=forbid)
+            # 가지치기 상한: 전역 키 첫 원소가 지지면 높이이므로
+            # 지금까지 최선보다 높은 자리는 이 박스에서도 이길 수 없다.
+            bound = best[0][0] if best is not None else None
+            found = self._search_one(box, rects, xs, ys, forbid=forbid,
+                                     z_bound=bound)
             if found is None:
                 continue
             score, placement = found
@@ -552,6 +557,7 @@ class Palletizer:
         xs: List[float],
         ys: List[float],
         forbid=(),
+        z_bound=None,
     ):
         """
         박스 하나의 최적 배치 탐색.
@@ -598,6 +604,13 @@ class Palletizer:
                             if rtop > support_h:
                                 support_h = rtop
                     if support_h + dz > Hlim + eps:
+                        continue
+                    # 가지치기: 점수 첫 원소(지지면 높이)가 이미 찾은 최선보다
+                    # 높으면 나머지 조건과 무관하게 질 수밖에 없다 (결과 불변)
+                    zr = round(support_h, 4)
+                    if z_bound is not None and zr > z_bound:
+                        continue
+                    if best is not None and zr > best[0][0]:
                         continue
                     # 금지 구역(미완성 컬럼 풋프린트) 침범 배제
                     if forbid and any(
